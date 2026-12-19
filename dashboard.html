@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_dash">Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!--
+    الفكرة: لوحة تتغير حسب الدور (لاعب / مدرب / محكّم / أدمن)
+    بتتكلم مع: /api/teams/mine, /api/teams, /api/tournaments, /api/tournaments/:id/join
+  -->
+  <main class="wrap page">
+    <div class="page-head">
+      <h1 id="hello"></h1>
+      <div id="actions"></div>
+    </div>
+
+    <div id="teamBox" style="margin-bottom:28px"></div>
+
+    <h2 data-i18n="tournaments" style="margin-bottom:16px"></h2>
+    <div class="grid g3" id="list"></div>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    const user = guardPage();
+    let myTeam = null;
+    const chipClass = { running: "live", registration: "reg", finished: "done" };
+
+    async function init() {
+      document.getElementById("hello").textContent = t("hello", { name: user.name, role: t("role_" + user.role) });
+
+      // أزرار الأعلى حسب الدور
+      const actions = document.getElementById("actions");
+      if (user.role === "coach") actions.innerHTML = `<a class="btn hot" href="tournaments/create.html">${t("new_tournament")}</a>`;
+      if (user.role === "judge") actions.innerHTML = `<a class="btn hot" href="admin/judge.html">${t("judge_screen")}</a>`;
+      if (user.role === "admin") actions.innerHTML =
+        `<a class="btn hot" href="admin/users.html">${t("manage_users")}</a> <a class="btn ghost" href="admin/audit.html">${t("audit_log")}</a>`;
+
+      // لاعب: فريقه، أو نموذج إنشاء فريق
+      const box = document.getElementById("teamBox");
+      if (user.role === "team") {
+        const teams = await api("/teams/mine");
+        myTeam = teams[0] || null;
+        box.innerHTML = myTeam
+          ? `<div class="panel stat"><span>${t("your_team")}</span><b>${esc(myTeam.name)}</b></div>`
+          : `<div class="panel" style="max-width:420px">
+               <h3 style="margin-bottom:14px">${t("create_team_t")}</h3>
+               <div class="field"><input id="teamName" placeholder="${t("team_name_ph")}"></div>
+               <button class="btn" id="mk">${t("create_team_btn")}</button>
+             </div>`;
+        if (!myTeam) document.getElementById("mk").onclick = async () => {
+          try { await api("/teams", "POST", { name: document.getElementById("teamName").value }); toast(t("team_created")); init(); }
+          catch (e) { toast(e.message, "bad"); }
+        };
+      }
+
+      // البطولات (المدرب يشوف بتوعه فقط)
+      let list = await api("/tournaments");
+      if (user.role === "coach") list = list.filter((x) => x.coach_id === user.id);
+      document.getElementById("list").innerHTML = list.length
+        ? list.map((x) => `
+          <div class="panel">
+            <span class="chip ${chipClass[x.status] || ""}">${statusLabel(x.status)}</span>
+            <h3 style="margin:12px 0 18px">${esc(x.title)}</h3>
+            <a class="btn sm" href="tournaments/room.html?id=${x.id}">${t("enter_room")}</a>
+            ${user.role === "coach" ? `<a class="btn ghost sm" href="tournaments/manage.html?id=${x.id}">${t("manage")}</a>` : ""}
+            ${user.role === "team" && myTeam && x.status === "registration"
+              ? `<button class="btn ghost sm" onclick="join(${x.id})">${t("join_req")}</button>` : ""}
+          </div>`).join("")
+        : `<p class="dim">${t("none_yet")}</p>`;
+    }
+
+    async function join(id) {
+      try { await api(`/tournaments/${id}/join`, "POST", { team_id: myTeam.id }); toast(t("join_sent")); }
+      catch (e) { toast(e.message, "bad"); }
+    }
+    init().catch((e) => toast(e.message, "bad"));
+  </script>
+</body>
+</html>

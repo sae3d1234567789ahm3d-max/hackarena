@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_lb">Leaderboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- الفكرة: لوحة الترتيب كحلبة سباق، بتتحدّث كل 4 ثواني. بتتكلم مع: /api/tournaments و/api/leaderboard/:id -->
+  <main class="wrap page">
+    <div class="page-head">
+      <h1 data-i18n="nav_leaderboard"></h1>
+      <div style="min-width:260px"><label for="pick" data-i18n="lb_choose"></label><select id="pick"></select></div>
+    </div>
+    <div class="panel">
+      <p id="frz" class="chip reg" style="display:none;margin-bottom:12px" data-i18n="lb_frozen"></p>
+      <div class="lanes" id="lanes"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </main>
+  <script src="app.js"></script>
+  <script>
+    const user = guardPage();
+    let myTeam = null, poller = null;
+
+    async function load() {
+      const d = await api(`/leaderboard/${$("pick").value}`);
+      $("frz").style.display = d.frozen ? "inline-block" : "none";
+      renderLanes($("lanes"), d, myTeam && myTeam.id);
+      $("legend").innerHTML = legendHtml(d.problems);
+    }
+    function start() {
+      clearInterval(poller);
+      $("lanes").innerHTML = "";
+      load().catch((e) => toast(e.message, "bad"));
+      poller = setInterval(() => load().catch(() => {}), 4000);
+    }
+    (async () => {
+      if (user.role === "team") myTeam = (await api("/teams/mine"))[0] || null;
+      const list = await api("/tournaments");
+      $("pick").innerHTML = list.map((x) => `<option value="${x.id}">${esc(x.title)}</option>`).join("");
+      const want = qs("id") || (list.find((x) => x.status === "running") || list[0] || {}).id;
+      if (want) $("pick").value = want;
+      $("pick").onchange = start;
+      if (list.length) start(); else $("lanes").innerHTML = `<p class="dim">${t("none_yet")}</p>`;
+    })().catch((e) => toast(e.message, "bad"));
+  </script>
+</body>
+</html>

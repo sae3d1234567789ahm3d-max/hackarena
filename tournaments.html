@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_tours">Tournaments</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- الفكرة: قائمة كل البطولات. بتتكلم مع: GET /api/tournaments -->
+  <main class="wrap page">
+    <div class="page-head"><h1 data-i18n="tournaments"></h1></div>
+    <div class="grid g3" id="list"></div>
+  </main>
+  <script src="app.js"></script>
+  <script>
+    guardPage();
+    api("/tournaments").then((list) => {
+      $("list").innerHTML = list.length ? list.map((x) => `
+        <div class="panel">
+          <span class="chip ${chipClass[x.status] || ""}">${statusLabel(x.status)}</span>
+          <h3 style="margin:12px 0 6px">${esc(x.title)}</h3>
+          <p class="dim" style="margin-bottom:16px">${x.duration_min} min</p>
+          <a class="btn sm" href="tournaments/room.html?id=${x.id}">${t("enter_room")}</a>
+        </div>`).join("") : `<p class="dim">${t("none_yet")}</p>`;
+    }).catch((e) => toast(e.message, "bad"));
+  </script>
+</body>
+</html>

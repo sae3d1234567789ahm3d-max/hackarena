@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="site_title">HackArena</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!--
+    الفكرة: صفحة الهبوط. على اليمين الشعار والأزرار، وعلى الشمال مثال حي لمسارات الترتيب بالبالونات.
+    مفيش اتصال بالباك هنا، المثال ثابت للعرض فقط.
+  -->
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <div class="live-dot" data-i18n="hero_badge"></div>
+        <h1 data-i18n="hero_h1"></h1>
+        <p class="dim" data-i18n="hero_p"></p>
+        <div class="cta">
+          <a class="btn hot" href="login.html" data-i18n="start_now"></a>
+          <a class="btn ghost" href="tournaments.html" data-i18n="browse"></a>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="lanes" id="demo" style="height:184px"></div>
+        <p class="dim" style="margin-top:14px;font-size:.85rem" data-i18n="demo_caption"></p>
+      </div>
+    </section>
+
+    <ol class="flow">
+      <li><b data-i18n="flow1_t"></b><span class="dim" data-i18n="flow1_p"></span></li>
+      <li><b data-i18n="flow2_t"></b><span class="dim" data-i18n="flow2_p"></span></li>
+      <li><b data-i18n="flow3_t"></b><span class="dim" data-i18n="flow3_p"></span></li>
+      <li><b data-i18n="flow4_t"></b><span class="dim" data-i18n="flow4_p"></span></li>
+    </ol>
+  </main>
+
+  <footer class="foot" style="margin-top:56px"><div class="wrap">HackArena © 2026</div></footer>
+
+  <script src="app.js"></script>
+  <script>
+    // بيانات المثال: [اسم الفريق، حلّ، غرامة، بالونات [حرف، مكانها على المسار %، لون]، محاولات خاطئة]
+    const demo = [
+      ["Alpha", 3, 142, [["A", 10, "--hot"], ["B", 34, "--mint"], ["C", 61, "--gold"]], []],
+      ["Beta", 2, 118, [["A", 18, "--hot"], ["C", 52, "--gold"]], ["B×2"]],
+      ["Gamma", 1, 35, [["A", 35, "--hot"]], ["B×1"]],
+    ];
+    // كل مسار: ارتفاعه 56px وبينهم 8px (الـ top بيتحسب من الترتيب)
+    document.getElementById("demo").innerHTML = demo.map(([name, solved, pen, balloons, miss], i) => `
+      <div class="lane" style="top:${i * 64}px;height:56px">
+        <div class="lane-rank">${i + 1}</div>
+        <div class="lane-who"><b>${name}</b><small><span>${solved} ✔</span><span>${pen}'</span></small></div>
+        <div class="lane-track"><div class="rail">
+          ${balloons.map(([l, p, c]) => `<span class="balloon" style="--p:${p};--c:var(${c})">${l}</span>`).join("")}
+        </div></div>
+        <div class="lane-miss">${miss.map((m) => `<span>${m}</span>`).join("")}</div>
+      </div>`).join("");
+  </script>
+</body>
+</html>

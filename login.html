@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_login">Login</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- بتتكلم مع: POST /api/auth/login و /api/auth/register، وبعدها dashboard.html -->
+  <main class="wrap page" style="max-width:480px">
+    <div class="panel">
+      <h2 id="title" data-i18n="login_title" style="margin-bottom:20px"></h2>
+      <form id="form">
+        <div class="field" id="nameBox" style="display:none">
+          <label for="name" data-i18n="lbl_name"></label>
+          <input id="name" autocomplete="name">
+        </div>
+        <div class="field">
+          <label for="email" data-i18n="lbl_email"></label>
+          <input id="email" type="email" required autocomplete="email">
+        </div>
+        <div class="field">
+          <label for="password" data-i18n="lbl_password"></label>
+          <input id="password" type="password" required minlength="8" autocomplete="current-password">
+        </div>
+        <button class="btn hot" id="submitBtn" style="width:100%" data-i18n="login_btn"></button>
+      </form>
+      <p class="dim" style="margin-top:16px"><a href="#" id="switch" data-i18n="no_account"></a></p>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    let isRegister = false;
+
+    // تبديل بين الدخول والتسجيل
+    document.getElementById("switch").onclick = (e) => {
+      e.preventDefault();
+      isRegister = !isRegister;
+      document.getElementById("nameBox").style.display = isRegister ? "block" : "none";
+      document.getElementById("title").textContent = t(isRegister ? "register_title" : "login_title");
+      document.getElementById("submitBtn").textContent = t(isRegister ? "register_btn" : "login_btn");
+      e.target.textContent = t(isRegister ? "have_account" : "no_account");
+    };
+
+    document.getElementById("form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const body = { email: document.getElementById("email").value, password: document.getElementById("password").value };
+        if (isRegister) body.name = document.getElementById("name").value;
+        const data = await api(isRegister ? "/auth/register" : "/auth/login", "POST", body);
+        saveSession(data.user, data.token);
+        location.href = "dashboard.html";
+      } catch (err) {
+        toast(err.message, "bad");
+      }
+    };
+  </script>
+</body>
+</html>
