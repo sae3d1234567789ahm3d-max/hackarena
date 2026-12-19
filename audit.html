@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_audit">Audit Log</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <!-- الفكرة: سجل التدقيق: كل حدث في المنصة. فلترة فورية + تحديث كل 5 ثواني. بتتكلم مع: GET /audit -->
+  <main class="wrap page">
+    <div class="page-head">
+      <h1 data-i18n="audit_log"></h1>
+      <div style="min-width:280px"><input id="f" data-i18n-ph="filter_ph" aria-label="filter"></div>
+    </div>
+    <div class="panel scroll-x">
+      <table class="tbl">
+        <thead><tr><th data-i18n="col_when"></th><th data-i18n="col_actor"></th><th data-i18n="col_action"></th><th data-i18n="col_details"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="../app.js"></script>
+  <script>
+    guardPage(["judge", "coach", "admin"]);
+    let all = [];
+    function draw() {
+      const q = $("f").value.trim().toLowerCase();
+      const list = all.filter((a) => !q || a.action.toLowerCase().includes(q));
+      $("rows").innerHTML = list.length ? list.map((a) => `<tr>
+        <td>${fmtDate(a.created_at)}</td><td>${esc(a.actor || "system")}</td>
+        <td class="ltr">${esc(a.action)}</td><td class="ltr dim">${esc(JSON.stringify(a.details))}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="dim">${t("no_data")}</td></tr>`;
+    }
+    async function load() { all = await api("/audit"); draw(); }
+    $("f").oninput = draw;
+    load().catch((e) => toast(e.message, "bad"));
+    setInterval(() => load().catch(() => {}), 5000);
+  </script>
+</body>
+</html>

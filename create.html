@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_create">New Tournament</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <!-- الفكرة: المدرب ينشئ بطولة. بتتكلم مع: POST /api/tournaments، وبعدها manage.html -->
+  <main class="wrap page" style="max-width:560px">
+    <div class="panel">
+      <h2 data-i18n="create_h" style="margin-bottom:20px"></h2>
+      <form id="form">
+        <div class="field"><label for="title" data-i18n="lbl_title"></label><input id="title" required></div>
+        <div class="row2">
+          <div class="field"><label for="dur" data-i18n="lbl_duration"></label><input id="dur" type="number" min="10" value="120" required></div>
+          <div class="field"><label for="frz" data-i18n="lbl_freeze"></label><input id="frz" type="number" min="0" value="15" required></div>
+        </div>
+        <div class="field"><label for="pen" data-i18n="lbl_penalty"></label><input id="pen" type="number" min="0" value="20" required></div>
+        <button class="btn hot" data-i18n="create_btn"></button>
+      </form>
+    </div>
+  </main>
+  <script src="../app.js"></script>
+  <script>
+    guardPage(["coach", "admin"]);
+    $("form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const x = await api("/tournaments", "POST", {
+          title: $("title").value, duration_min: +$("dur").value, freeze_min: +$("frz").value, penalty_min: +$("pen").value,
+        });
+        location.href = `manage.html?id=${x.id}`;
+      } catch (err) { toast(err.message, "bad"); }
+    };
+  </script>
+</body>
+</html>

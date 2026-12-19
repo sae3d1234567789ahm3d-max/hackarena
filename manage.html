@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_manage">Manage</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <!--
+    الفكرة: لوحة تحكم المدرب. هنا بتستقبل طلبات الانضمام وتعتمدها، وتتحكم في حالة الجولة.
+    بتتكلم مع: /tournaments/:id, /:id/teams, /:id/approve/:teamId, /:id/status, /:id/problems
+    الجدول بيتحدّث كل 5 ثواني، فأي طلب انضمام جديد بيظهر لوحده
+  -->
+  <main class="wrap page">
+    <div class="page-head">
+      <div><span class="chip" id="chip"></span><h1 id="title"></h1></div>
+      <a class="btn ghost" id="roomLink" data-i18n="enter_room"></a>
+    </div>
+    <div class="split">
+      <div class="panel">
+        <h2 data-i18n="teams_h" style="margin-bottom:12px"></h2>
+        <div class="scroll-x"><table class="tbl">
+          <thead><tr><th data-i18n="col_team"></th><th data-i18n="col_status"></th><th></th></tr></thead>
+          <tbody id="teams"></tbody>
+        </table></div>
+      </div>
+      <div style="display:grid;gap:18px">
+        <div class="panel"><h3 data-i18n="round_ctrl"></h3><div id="actions" style="display:grid;gap:10px;margin-top:14px"></div></div>
+        <div class="panel">
+          <h3 data-i18n="problems_h" style="margin-bottom:10px"></h3>
+          <div id="plist" style="margin-bottom:14px"></div>
+          <a class="btn sm" id="addP" data-i18n="add_problem"></a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="../app.js"></script>
+  <script>
+    guardPage(["coach", "admin"]);
+    const tid = qs("id");
+    let T;
+    $("roomLink").href = `room.html?id=${tid}`;
+    $("addP").href = `../problems/upload.html?t=${tid}`;
+
+    // أزرار تغيير الحالة بالترتيب
+    const ACTIONS = [["registration", "act_registration"], ["frozen", "act_frozen"], ["running", "act_running"], ["finished", "act_finished"]];
+    function drawHead() {
+      $("title").textContent = T.title;
+      $("chip").textContent = statusLabel(T.status);
+      $("chip").className = "chip " + (chipClass[T.status] || "");
+      $("actions").innerHTML = ACTIONS.map(([s, k]) =>
+        `<button class="btn ${s === "running" ? "hot" : "ghost"}" data-s="${s}" ${T.status === s ? "disabled" : ""}>${t(k)}</button>`).join("");
+    }
+    async function loadTeams() {
+      const rows = await api(`/tournaments/${tid}/teams`);
+      $("teams").innerHTML = rows.length ? rows.map((r) => `<tr>
+        <td>${esc(r.name)}</td>
+        <td><span class="chip ${r.approved ? "live" : "reg"}">${r.approved ? t("approved") : t("pending_l")}</span></td>
+        <td>${r.approved ? "" : `<button class="btn sm" data-a="${r.id}">${t("approve")}</button>`}</td></tr>`).join("")
+        : `<tr><td colspan="3" class="dim">${t("no_teams")}</td></tr>`;
+    }
+    async function loadProblems() {
+      const ps = await api(`/tournaments/${tid}/problems`);
+      $("plist").innerHTML = ps.length ? ps.map((p, i) =>
+        `<p><span class="balloon" style="position:relative;display:inline-grid;inset:auto;animation:none;--c:var(${PAL[i % 5]});width:26px;height:26px;margin-inline-end:8px">${esc(p.code)}</span>${esc(p.title)}</p>`).join("")
+        : `<p class="dim">${t("no_problems")}</p>`;
+    }
+
+    $("teams").onclick = async (e) => {
+      const b = e.target.closest("button[data-a]"); if (!b) return;
+      try { await api(`/tournaments/${tid}/approve/${b.dataset.a}`, "POST"); toast(t("team_approved")); loadTeams(); }
+      catch (err) { toast(err.message, "bad"); }
+    };
+    $("actions").onclick = async (e) => {
+      const b = e.target.closest("button[data-s]"); if (!b) return;
+      if (b.dataset.s === "finished" && !confirm(t("confirm_finish"))) return;
+      try {
+        await api(`/tournaments/${tid}/status`, "POST", { status: b.dataset.s });
+        T = await api(`/tournaments/${tid}`); drawHead(); toast(t("status_changed"));
+      } catch (err) { toast(err.message, "bad"); }
+    };
+
+    (async () => {
+      T = await api(`/tournaments/${tid}`);
+      drawHead(); await loadTeams(); await loadProblems();
+      setInterval(() => loadTeams().catch(() => {}), 5000);
+    })().catch((e) => toast(e.message, "bad"));
+  </script>
+</body>
+</html>

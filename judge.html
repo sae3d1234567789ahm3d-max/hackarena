@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_judge">Judging</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <!-- الفكرة: شاشة المحكّم: كل الإرسالات حية + التنبيهات الأمنية. قراءة فقط. بتتحدّث كل 3 ثواني
+       بتتكلم مع: /tournaments, /submissions/all/:tid, /audit?prefix=security. -->
+  <main class="wrap page">
+    <div class="page-head">
+      <h1 data-i18n="nav_judge"></h1>
+      <div style="min-width:260px"><label for="pick" data-i18n="pick_tour"></label><select id="pick"></select></div>
+    </div>
+    <div class="split">
+      <div class="panel scroll-x">
+        <h3 data-i18n="live_feed" style="margin-bottom:10px"></h3>
+        <table class="tbl">
+          <thead><tr><th>#</th><th data-i18n="col_team"></th><th data-i18n="col_problem"></th><th data-i18n="col_lang"></th>
+            <th data-i18n="col_verdict"></th><th data-i18n="col_when"></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <h3 data-i18n="alerts_h" style="margin-bottom:10px"></h3>
+        <div class="feed" id="alerts"></div>
+      </div>
+    </div>
+  </main>
+  <script src="../app.js"></script>
+  <script>
+    guardPage(["judge", "coach", "admin"]);
+    let poller;
+    async function draw() {
+      const [subs, al] = await Promise.all([api(`/submissions/all/${$("pick").value}`), api("/audit?prefix=security.")]);
+      $("rows").innerHTML = subs.length ? subs.slice(0, 60).map((s) => `<tr>
+        <td>${s.id}</td><td>${esc(s.team)}</td><td>${esc(s.code)}</td><td class="ltr">${esc(s.language)}</td>
+        <td>${verdictChip(s.verdict)}</td><td>${fmtDate(s.created_at)}</td></tr>`).join("")
+        : `<tr><td colspan="6" class="dim">${t("no_data")}</td></tr>`;
+      $("alerts").innerHTML = al.length ? al.map((a) => `<div class="alert"><span>⚠️</span>
+        <span><b class="ltr">${esc(a.action)}</b><br><small class="dim ltr">${esc(JSON.stringify(a.details))}</small></span></div>`).join("")
+        : `<div>${t("no_alerts")}</div>`;
+    }
+    function start() { clearInterval(poller); draw().catch((e) => toast(e.message, "bad")); poller = setInterval(() => draw().catch(() => {}), 3000); }
+    (async () => {
+      const list = await api("/tournaments");
+      $("pick").innerHTML = list.map((x) => `<option value="${x.id}">${esc(x.title)}</option>`).join("");
+      const run = list.find((x) => x.status === "running");
+      if (run) $("pick").value = run.id;
+      $("pick").onchange = start;
+      if (list.length) start();
+    })().catch((e) => toast(e.message, "bad"));
+  </script>
+</body>
+</html>

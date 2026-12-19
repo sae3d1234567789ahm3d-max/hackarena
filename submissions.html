@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_subs">My Submissions</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <!-- الفكرة: كل إرسالات فريقي في بطولة، وبتتحدّث كل 3 ثواني. بتتكلم مع: /tournaments و/submissions/mine/:tid -->
+  <main class="wrap page">
+    <div class="page-head">
+      <h1 data-i18n="tab_mine"></h1>
+      <div style="min-width:260px"><label for="pick" data-i18n="pick_tour"></label><select id="pick"></select></div>
+    </div>
+    <div class="panel scroll-x">
+      <table class="tbl">
+        <thead><tr><th data-i18n="col_when"></th><th data-i18n="col_problem"></th><th data-i18n="col_lang"></th>
+          <th data-i18n="col_verdict"></th><th data-i18n="col_detail"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="../app.js"></script>
+  <script>
+    guardPage(["team"]);
+    let poller;
+    async function draw() {
+      const rows = await api(`/submissions/mine/${$("pick").value}`);
+      $("rows").innerHTML = rows.length ? rows.map((r) => `<tr>
+        <td>${fmtDate(r.created_at)}</td><td>${esc(r.code)}</td><td class="ltr">${esc(r.language)}</td>
+        <td>${verdictChip(r.verdict)}</td><td class="dim">${esc(r.detail || "")}</td></tr>`).join("")
+        : `<tr><td colspan="5" class="dim">${t("no_data")}</td></tr>`;
+    }
+    function start() { clearInterval(poller); draw().catch((e) => toast(e.message, "bad")); poller = setInterval(() => draw().catch(() => {}), 3000); }
+    (async () => {
+      const list = await api("/tournaments");
+      $("pick").innerHTML = list.map((x) => `<option value="${x.id}">${esc(x.title)}</option>`).join("");
+      const want = qs("t") || (list.find((x) => x.status === "running") || list[0] || {}).id;
+      if (want) $("pick").value = want;
+      $("pick").onchange = start;
+      if (list.length) start();
+    })().catch((e) => toast(e.message, "bad"));
+  </script>
+</body>
+</html>

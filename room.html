@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_room">Room</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <!--
+    الفكرة: غرفة البطولة: مسائل + ترتيب حي + إرسالاتي (للفريق فقط)
+    بتتكلم مع: /tournaments/:id, /:id/my, /:id/problems, /leaderboard/:id, /submissions/mine/:id
+    بتراقب حالة البطولة كل 5 ثواني: لما المدرب يبدأ الجولة، المسائل بتظهر لوحدها
+  -->
+  <main class="wrap page">
+    <div class="page-head">
+      <div><span class="chip" id="chip"></span><h1 id="title"></h1></div>
+      <div style="text-align:end">
+        <div class="timer" id="timer"></div>
+        <a class="btn ghost sm" id="manageLink" style="display:none" data-i18n="manage"></a>
+      </div>
+    </div>
+    <div id="notice" style="margin-bottom:16px"></div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <section id="pane"></section>
+  </main>
+
+  <script src="../app.js"></script>
+  <script>
+    const user = guardPage(), tid = qs("id");
+    let T, myTeam = null, my = { joined: false }, tab = "problems", poller = null, problems = [];
+    const tabs = ["problems", "standings"].concat(user.role === "team" ? ["mine"] : []);
+
+    function renderHead() {
+      $("title").textContent = T.title;
+      $("chip").textContent = statusLabel(T.status);
+      $("chip").className = "chip " + (chipClass[T.status] || "");
+      $("notice").innerHTML = "";
+      if (user.role === "team") {
+        if (!my.joined) $("notice").innerHTML = `<div class="panel flat dim">${t("not_joined")}</div>`;
+        else if (!my.approved) $("notice").innerHTML = `<div class="panel flat dim">${t("wait_approval")}</div>`;
+      }
+      if (["coach", "admin"].includes(user.role)) {
+        $("manageLink").style.display = "inline-flex";
+        $("manageLink").href = `manage.html?id=${tid}`;
+      }
+    }
+    function tick() {
+      if (T.status === "running" && T.starts_at) {
+        const rem = new Date(T.starts_at).getTime() + T.duration_min * 60000 - Date.now();
+        $("timer").textContent = fmtClock(Math.max(0, rem / 1000));
+      } else $("timer").textContent = "";
+    }
+
+    async function showTab(name) {
+      tab = name; clearInterval(poller);
+      $("tabs").innerHTML = tabs.map((k) => `<button role="tab" aria-selected="${k === name}" data-k="${k}">${t("tab_" + k)}</button>`).join("");
+      const pane = $("pane");
+      if (name === "problems") return loadProblems(pane);
+      if (name === "mine") return loadMine(pane);
+      pane.innerHTML = `<div class="panel"><p id="frz" class="chip reg" style="display:none;margin-bottom:12px">${t("lb_frozen")}</p>
+        <div class="lanes" id="lanes"></div><div class="legend" id="legend"></div></div>`;
+      const load = async () => {
+        const d = await api(`/leaderboard/${tid}`);
+        $("frz").style.display = d.frozen ? "inline-block" : "none";
+        renderLanes($("lanes"), d, myTeam && myTeam.id);
+        $("legend").innerHTML = legendHtml(d.problems);
+      };
+      load().catch((e) => toast(e.message, "bad"));
+      poller = setInterval(() => load().catch(() => {}), 4000);
+    }
+
+    async function loadProblems(pane) {
+      try {
+        problems = await api(`/tournaments/${tid}/problems`);
+        const solved = new Set();
+        if (myTeam) {
+          const lb = await api(`/leaderboard/${tid}`);
+          const me = lb.standings.find((s) => s.team_id === myTeam.id);
+          if (me) for (const k in me.problems) if (me.problems[k].solved) solved.add(+k);
+        }
+        pane.innerHTML = problems.length
+          ? `<div class="pgrid">${problems.map((p, i) => {
+              const c = `var(${PAL[i % PAL.length]})`;
+              return `<a class="pcard ${solved.has(p.id) ? "solved" : ""}" style="--c:${c}" href="../problems/problem.html?id=${p.id}&t=${tid}">
+                <span class="balloon" style="--c:${c}">${esc(p.code)}</span>
+                <span><b>${esc(p.title)}</b><br><small class="dim">${p.time_limit_ms} ${t("ms")}</small></span></a>`;
+            }).join("")}</div>`
+          : `<p class="dim">${t("no_problems")}</p>`;
+      } catch (e) { pane.innerHTML = `<div class="panel flat dim">${esc(e.message)}</div>`; }
+    }
+
+    async function loadMine(pane) {
+      try { if (!problems.length) problems = await api(`/tournaments/${tid}/problems`); } catch {}
+      const draw = async () => {
+        const rows = await api(`/submissions/mine/${tid}`);
+        const code = (id) => (problems.find((p) => p.id === id) || {}).code || "?";
+        pane.innerHTML = `<div class="panel scroll-x"><table class="tbl"><thead><tr>
+          <th>${t("col_when")}</th><th>${t("col_problem")}</th><th>${t("col_lang")}</th><th>${t("col_verdict")}</th><th>${t("col_detail")}</th></tr></thead><tbody>
+          ${rows.map((r) => `<tr><td>${fmtDate(r.created_at)}</td><td>${esc(code(r.problem_id))}</td><td class="ltr">${esc(r.language)}</td>
+            <td>${verdictChip(r.verdict)}</td><td class="dim">${esc(r.detail || "")}</td></tr>`).join("")}</tbody></table></div>`;
+      };
+      draw().catch((e) => toast(e.message, "bad"));
+      poller = setInterval(() => draw().catch(() => {}), 3000);
+    }
+
+    $("tabs").onclick = (e) => { const b = e.target.closest("button[data-k]"); if (b) showTab(b.dataset.k); };
+
+    (async () => {
+      T = await api(`/tournaments/${tid}`);
+      if (user.role === "team") {
+        myTeam = (await api("/teams/mine"))[0] || null;
+        my = await api(`/tournaments/${tid}/my`);
+      }
+      renderHead(); tick(); setInterval(tick, 1000);
+      await showTab("problems");
+      // مراقبة تغيّر الحالة أو الاعتماد كل 5 ثواني
+      setInterval(async () => {
+        try {
+          const n = await api(`/tournaments/${tid}`);
+          const m = user.role === "team" ? await api(`/tournaments/${tid}/my`) : my;
+          if (n.status !== T.status || m.approved !== my.approved) { T = n; my = m; renderHead(); showTab(tab); }
+        } catch {}
+      }, 5000);
+    })().catch((e) => toast(e.message, "bad"));
+  </script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_problem">Problem</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <!--
+    الفكرة: نص المسألة + محرر الكود + زر إرسال + نتيجة لحظية
+    بتتكلم مع: GET /problems/:id, GET /teams/mine, POST /submissions, GET /submissions/:id
+    الرابط: problem.html?id=<رقم المسألة>&t=<رقم البطولة>
+  -->
+  <main class="wrap page">
+    <p><a id="back" data-i18n="back_room"></a></p>
+    <div class="page-head">
+      <h1 id="title"></h1>
+      <div><span class="chip" id="tl"></span> <span class="chip" id="ml"></span></div>
+    </div>
+
+    <div class="panel" style="margin-bottom:18px">
+      <p id="statement" style="white-space:pre-wrap"></p>
+      <div class="row2" style="margin-top:18px">
+        <div><label data-i18n="sample_in"></label><pre class="sample" id="sin"></pre></div>
+        <div><label data-i18n="sample_out"></label><pre class="sample" id="sout"></pre></div>
+      </div>
+    </div>
+
+    <div class="panel" id="work">
+      <div class="row2">
+        <div class="field">
+          <label for="lang" data-i18n="lbl_language"></label>
+          <select id="lang"><option value="cpp">C++17</option><option value="python">Python 3</option></select>
+        </div>
+        <div></div>
+      </div>
+      <div class="editor">
+        <div class="gut" id="gut">1</div>
+        <textarea id="code" spellcheck="false" aria-label="code" data-i18n-ph="code_ph"></textarea>
+      </div>
+      <p style="margin-top:14px">
+        <button class="btn hot" id="send" data-i18n="submit_code"></button>
+        <a class="btn ghost" id="mine" data-i18n="subs_h"></a>
+      </p>
+      <div id="res" class="verdict-box" style="display:none"></div>
+    </div>
+    <p class="dim" id="note" style="display:none"></p>
+  </main>
+
+  <script src="../app.js"></script>
+  <script>
+    const user = guardPage();
+    const pid = qs("id");
+    let tid = qs("t"), P, myTeam = null, busy = false;
+
+    // قوالب البداية لكل لغة
+    const TPL = {
+      cpp: "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    \n    return 0;\n}\n",
+      python: "# write your solution here\n",
+    };
+    let touched = false; // لو المستخدم كتب حاجة، ما نمسحهاش عند تغيير اللغة
+
+    // عمود أرقام الأسطر
+    function gutter() {
+      const n = $("code").value.split("\n").length;
+      $("gut").textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+    }
+    $("code").addEventListener("input", () => { touched = true; gutter(); });
+    // زرار Tab يكتب 4 مسافات بدل ما يطلع من المحرر
+    $("code").addEventListener("keydown", (e) => {
+      if (e.key !== "Tab") return;
+      e.preventDefault();
+      const c = $("code");
+      c.setRangeText("    ", c.selectionStart, c.selectionEnd, "end");
+      touched = true; gutter();
+    });
+    $("lang").onchange = () => { if (!touched) { $("code").value = TPL[$("lang").value]; gutter(); } };
+
+    // خطوات التصحيح (الطابور ← الترجمة ← التشغيل ← النتيجة)
+    function paint(s) {
+      const v = s && s.verdict;
+      const cls = (c) => (c ? ` class="${c}"` : "");
+      const comp = !s ? "" : v === "compile_error" ? "fail" : "done";
+      const run = !s || v === "compile_error" ? "" : v === "accepted" ? "done" : "fail";
+      const res = !s ? "" : v === "accepted" ? "done" : "fail";
+      $("res").style.display = "block";
+      $("res").className = "verdict-box " + (s ? V_CLASS[v] || "" : "");
+      $("res").innerHTML =
+        `<ul class="steps"><li class="done">${t("step_queue")}</li><li${cls(comp)}>${t("step_compile")}</li>
+         <li${cls(run)}>${t("step_run")}</li><li${cls(res)}>${t("step_result")}</li></ul>` +
+        (s ? `<p>${verdictChip(v)} <span class="dim">${esc(s.detail || "")}</span></p>` : "");
+    }
+
+    // متابعة نتيجة الإرسال لحد ما تخلص (كل 1.5 ثانية)
+    async function watch(id) {
+      paint(null);
+      for (let i = 0; i < 80; i++) {
+        const s = await api(`/submissions/${id}`);
+        if (s.verdict !== "pending") return paint(s);
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+
+    $("send").onclick = async () => {
+      if (busy) return;
+      busy = true; $("send").disabled = true; $("send").textContent = t("sending");
+      try {
+        const r = await api("/submissions", "POST", {
+          tournament_id: +tid, problem_id: +pid, team_id: myTeam.id,
+          language: $("lang").value, code: $("code").value,
+        });
+        toast(t("sent_ok"));
+        await watch(r.id);
+      } catch (e) { toast(e.message, "bad"); }
+      finally { busy = false; $("send").disabled = false; $("send").textContent = t("submit_code"); }
+    };
+
+    (async () => {
+      P = await api(`/problems/${pid}`);
+      tid = tid || P.tournament_id;
+      $("title").textContent = `${P.code} · ${P.title}`;
+      $("statement").textContent = P.statement;
+      $("tl").textContent = `${t("time_limit")}: ${P.time_limit_ms} ${t("ms")}`;
+      $("ml").textContent = `${t("memory_limit")}: ${P.memory_limit_mb} ${t("mb")}`;
+      $("sin").textContent = P.sample ? P.sample.input : "";
+      $("sout").textContent = P.sample ? P.sample.output : "";
+      $("back").href = `../tournaments/room.html?id=${tid}`;
+      $("mine").href = `submissions.html?t=${tid}`;
+      $("code").value = TPL.cpp; gutter();
+
+      if (user.role === "team") {
+        myTeam = (await api("/teams/mine"))[0] || null;
+        if (!myTeam) { $("send").disabled = true; toast(t("need_team"), "bad"); }
+      } else {
+        // المدرب والمحكّم والأدمن: عرض فقط
+        $("work").style.display = "none";
+        $("note").style.display = "block"; $("note").textContent = t("staff_view");
+      }
+    })().catch((e) => toast(e.message, "bad"));
+  </script>
+</body>
+</html>

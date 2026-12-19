@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_users">Users</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <!-- الفكرة: الأدمن يشوف كل الحسابات ويغيّر الدور (مدرب / محكّم / لاعب). بتتكلم مع: GET /users, PATCH /users/:id/role -->
+  <main class="wrap page">
+    <div class="page-head"><h1 data-i18n="nav_users"></h1></div>
+    <div class="panel scroll-x">
+      <table class="tbl">
+        <thead><tr><th data-i18n="col_name"></th><th data-i18n="col_email"></th><th data-i18n="col_role"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="../app.js"></script>
+  <script>
+    const me = guardPage(["admin"]);
+    const ROLES = ["team", "coach", "judge", "admin"];
+    api("/users").then((list) => {
+      $("rows").innerHTML = list.map((u) => `<tr>
+        <td>${esc(u.name)}</td><td class="ltr">${esc(u.email)}</td>
+        <td><select data-id="${u.id}" ${u.id === me.id ? "disabled" : ""} style="max-width:180px">
+          ${ROLES.map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${t("role_" + r)}</option>`).join("")}
+        </select></td></tr>`).join("");
+    }).catch((e) => toast(e.message, "bad"));
+
+    // أي تغيير في القائمة بيتحفظ فوراً
+    $("rows").onchange = async (e) => {
+      const s = e.target.closest("select[data-id]"); if (!s) return;
+      try { await api(`/users/${s.dataset.id}/role`, "PATCH", { role: s.value }); toast(t("role_changed")); }
+      catch (err) { toast(err.message, "bad"); }
+    };
+  </script>
+</body>
+</html>

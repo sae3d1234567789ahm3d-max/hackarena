@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="t_upload">Upload Problem</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <!-- الفكرة: المدرب يرفع مسألة (نص + اختبارات + حل مرجعي). بتتكلم مع: POST /tournaments/:t/problems -->
+  <main class="wrap page" style="max-width:760px">
+    <div class="panel">
+      <h2 data-i18n="up_h" style="margin-bottom:20px"></h2>
+      <form id="form">
+        <div class="row2">
+          <div class="field"><label for="code" data-i18n="lbl_code"></label><input id="code" maxlength="1" required class="ltr"></div>
+          <div class="field"><label for="title" data-i18n="lbl_pname"></label><input id="title" required></div>
+        </div>
+        <div class="field"><label for="st" data-i18n="lbl_statement"></label><textarea id="st" rows="6" required></textarea></div>
+        <div class="row2">
+          <div class="field"><label for="tl" data-i18n="lbl_tl"></label><input id="tl" type="number" min="100" max="10000" value="1000" required></div>
+          <div class="field"><label for="ml" data-i18n="lbl_ml"></label><input id="ml" type="number" min="16" max="1024" value="256" required></div>
+        </div>
+        <div class="field">
+          <label for="tests" data-i18n="lbl_tests"></label>
+          <textarea id="tests" rows="6" class="ltr" required>[{"input":"2 3\n","output":"6"}]</textarea>
+          <small class="dim" id="hint"></small>
+        </div>
+        <div class="field"><label for="ref" data-i18n="lbl_ref"></label><textarea id="ref" rows="5" class="ltr"></textarea></div>
+        <button class="btn hot" data-i18n="upload_btn"></button>
+      </form>
+    </div>
+  </main>
+  <script src="../app.js"></script>
+  <script>
+    guardPage(["coach", "admin"]);
+    const tid = qs("t");
+    $("hint").textContent = t("tests_hint");
+
+    $("form").onsubmit = async (e) => {
+      e.preventDefault();
+      // نتأكد إن الاختبارات JSON صحيح قبل الإرسال
+      let tests;
+      try {
+        tests = JSON.parse($("tests").value);
+        if (!Array.isArray(tests) || !tests.length || tests.some((x) => typeof x.input !== "string" || typeof x.output !== "string")) throw 0;
+      } catch { return toast(t("tests_bad"), "bad"); }
+      try {
+        await api(`/tournaments/${tid}/problems`, "POST", {
+          code: $("code").value.toUpperCase(), title: $("title").value, statement: $("st").value,
+          time_limit_ms: +$("tl").value, memory_limit_mb: +$("ml").value, tests,
+          reference_solution: $("ref").value || null,
+        });
+        toast(t("uploaded"));
+        setTimeout(() => (location.href = `../tournaments/manage.html?id=${tid}`), 700);
+      } catch (err) { toast(err.message, "bad"); }
+    };
+  </script>
+</body>
+</html>
